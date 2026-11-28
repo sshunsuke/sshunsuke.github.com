@@ -1,0 +1,345 @@
+---
+title: "1. pandas チートシート：基本操作"
+author: "SS"
+date: '`r format(Sys.time(), "%y/%m/%d %H:%M")`'
+output:
+  html_document:
+    #code_folding: hide
+    highlight: zenburn
+    number_section: yes
+    theme: spacelab
+    toc: yes
+    toc_float:
+      collapsed: no
+      smooth_scroll: no
+#  pdf_document:
+#    highlight: tango
+#    latex_engine: lualatex
+#    number_section: yes
+header-includes: \setmainfont{Arial}
+params:
+  output_ecdf: TRUE
+---
+
+
+```{=html}
+<style type="text/css">
+
+body{ /* Normal  */
+  font-size: 16px;
+  #font-family: Verdana, Helvetica, Arial, sans-serif;
+  #color: #456788;
+  color: "#090909";
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: bold;
+  color: "#030303";
+}
+h2 {
+  font-size: 24px;
+  font-weight: bold;
+  font-color: "#030303";
+}
+
+code.r {
+  font-size: 16px;
+  #background-color: #eeeeee;
+} 
+
+hr {
+  border-width: 1px 0px 0px 0px;
+  border-color: #666666;
+}
+
+</style>
+
+``` 
+
+\fontsize{12}{16}
+
+----
+
+**Links**
+
+* [1. 基本操作](01_pandas_basics.html)
+* [2. イテレーション・反復処理](02_pandas_iteration.html)
+* [3. pandas と NumPy：相互変換](03_pandas_numpy.html)
+* [4. pandas と Python 標準データ構造：相互変換チートシート](04_pandas_python_types.html)
+
+----
+
+表形式データを読み込み、選択・加工・集計・保存するための基本機能。
+
+# 読み込み・確認
+
+``` python
+import pandas as pd
+
+df = pd.read_csv("data.csv")
+df = pd.read_excel("data.xlsx")
+
+df.to_csv("output.csv", index=False)
+df.to_excel("output.xlsx", index=False)
+```
+
+  操作         コード            説明
+  ------------ ----------------- ----------------
+  先頭を見る   `df.head()`       先頭5行
+  末尾を見る   `df.tail()`       末尾5行
+  サイズ       `df.shape`        (行数, 列数)
+  列名         `df.columns`      列名一覧
+  データ型     `df.dtypes`       各列の型
+  情報         `df.info()`       型・欠損数など
+  統計量       `df.describe()`   基本統計量
+  行数         `len(df)`         行数
+
+# 列・行の選択
+
+## 列の選択
+
+``` python
+x = df["temperature"]                    # Series
+sub = df[["temperature", "pressure"]]    # DataFrame
+
+df = df.drop(columns=["pressure"])
+df = df.rename(columns={"temperature": "T", "pressure": "P"})
+```
+
+`df["A"]` は Series、`df[["A"]]` は DataFrame。
+
+## 行の選択
+
+``` python
+sub = df.head(10)
+sub = df.iloc[0:5]       # 位置による指定
+sub = df.loc[0:4]        # インデックスラベルによる指定
+```
+
+`iloc` は位置、`loc` はラベルによる指定。`loc`
+のスライスは末尾ラベルを含む点にも注意。
+
+## 行と列を同時に選択
+
+``` python
+x = df.iloc[0:10, 0:2]
+x = df.loc[0:10, ["temperature", "pressure"]]
+```
+
+# 条件による抽出
+
+``` python
+sub = df[df["temperature"] > 100]
+
+sub = df[
+    (df["temperature"] > 100) &
+    (df["pressure"] < 50)
+]
+
+sub = df[
+    (df["temperature"] > 100) |
+    (df["pressure"] < 50)
+]
+
+sub = df[df["category"].isin(["A", "B", "C"])]
+sub = df[df["temperature"].notna()]  # 欠損値以外
+sub = df[df["temperature"].isna()]   # 欠損値
+```
+
+  演算子                 意味
+  ---------------------- --------------------
+  `==`, `!=`             等しい、等しくない
+  `>`, `>=`, `<`, `<=`   比較
+  `&`                    AND
+  `\|`                   OR
+  `~`                    NOT
+
+pandas の条件式では `and` / `or` ではなく `&` / `|`
+を使い、各条件を括弧で囲む。
+
+# 列・行の追加と削除
+
+``` python
+df["category"] = "A"
+df["density"] = df["mass"] / df["volume"]
+df["flag"] = df["temperature"] > 100
+
+df["temperature"] = df["temperature"] + 273.15
+
+df = df.drop(columns=["A", "B"])
+df = df.drop(index=[0, 1])
+```
+
+行を追加する例：
+
+``` python
+new_row = pd.DataFrame({
+    "temperature": [300],
+    "pressure": [100]
+})
+df = pd.concat([df, new_row], ignore_index=True)
+```
+
+# 並び替え
+
+``` python
+df = df.sort_values("temperature")
+df = df.sort_values("temperature", ascending=False)
+
+df = df.sort_values(
+    ["category", "temperature"],
+    ascending=[True, False]
+)
+
+df = df.sort_index()
+```
+
+# 集計・統計処理
+
+``` python
+s = df["temperature"]
+
+s.mean()
+s.median()
+s.std()
+s.var()
+s.min()
+s.max()
+s.sum()
+s.count()  # 欠損値を除いた個数
+```
+
+グループごとの集計：
+
+``` python
+result = df.groupby("category")["temperature"].mean()
+
+result = df.groupby("category").agg({
+    "temperature": ["mean", "std", "min", "max"],
+    "pressure": ["mean", "max"]
+})
+```
+
+列名を付けて集計し、通常の列として扱う例：
+
+``` python
+result = (
+    df.groupby("category")
+    .agg(
+        T_mean=("temperature", "mean"),
+        T_std=("temperature", "std"),
+        P_mean=("pressure", "mean")
+    )
+    .reset_index()
+)
+```
+
+# 欠損値
+
+``` python
+df.isna()
+df.isna().sum()
+
+df = df.dropna()
+df = df.dropna(subset=["temperature"])
+
+df = df.fillna(0)
+df["temperature"] = df["temperature"].fillna(25.0)
+```
+
+# データの結合
+
+縦・横方向の単純な結合：
+
+``` python
+result = pd.concat([df1, df2], ignore_index=True)  # 縦
+result = pd.concat([df1, df2], axis=1)             # 横
+```
+
+キーによる結合：
+
+``` python
+result = pd.merge(df1, df2, on="ID", how="inner")
+result = pd.merge(df1, df2, on="ID", how="left")
+result = pd.merge(df1, df2, on="ID", how="outer")
+```
+
+  `how`     内容
+  --------- --------------------
+  `inner`   両方に存在するキー
+  `left`    左側をすべて残す
+  `right`   右側をすべて残す
+  `outer`   両方をすべて残す
+
+# 重複データ
+
+``` python
+df.duplicated()
+df.duplicated().sum()
+
+df = df.drop_duplicates()
+df = df.drop_duplicates(subset=["ID"])
+df = df.drop_duplicates(subset=["ID"], keep="last")
+```
+
+# 数値計算・型変換
+
+``` python
+df["C"] = df["A"] + df["B"]
+df["C"] = df["A"] * df["B"]
+df["C"] = df["A"] / df["B"]
+df["C"] = df["A"] ** 2
+
+import numpy as np
+
+df["sqrt_A"] = np.sqrt(df["A"])
+df["log_A"] = np.log(df["A"])
+df["exp_A"] = np.exp(df["A"])
+
+df["A"] = df["A"].astype(int)
+df["A"] = df["A"].astype(float)
+df["A"] = df["A"].astype(str)
+df["date"] = pd.to_datetime(df["date"])
+```
+
+# CSV・Excelへの出力
+
+``` python
+df.to_csv("output.csv", index=False)
+df.to_excel("output.xlsx", index=False)
+df.to_excel("output.xlsx", sheet_name="Result", index=False)
+
+df.to_csv("output.tsv", sep="\\t", index=False)
+df.to_csv("output.csv", index=False, float_format="%.5f")
+```
+
+# 便利な機能
+
+``` python
+# query(): 条件抽出
+sub = df.query("temperature > 100 and pressure < 50")
+
+# assign(): 元のDataFrameを変更せず列を追加したDataFrameを返す
+result = df.assign(
+    density=df["mass"] / df["volume"],
+    temperature_K=df["temperature"] + 273.15
+)
+
+# インデックスを振り直す
+df = df.reset_index(drop=True)
+
+# 値の出現回数
+counts = df["category"].value_counts()
+```
+
+# 注意点
+
+1.  **DataFrame と Series は別物**：`df["A"]` は Series、`df[["A"]]` は
+    DataFrame。
+2.  **インデックスは単なる行番号とは限らない**：行の削除・並び替え後も自動で振り直されない。
+3.  **`inplace=True` は基本的に不要**：`df = df.drop(...)`
+    のように戻り値を明示的に受け取る書き方が分かりやすい。
+
+最初に覚えるなら、`read_csv()`、`head()`、`[]`、`loc`、`iloc`、条件抽出、`drop()`、`sort_values()`、`groupby()`、`to_csv()`
+が特に重要。

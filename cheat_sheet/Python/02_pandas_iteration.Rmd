@@ -1,0 +1,289 @@
+---
+title: "2. pandas ：イテレーション・反復処理"
+author: "SS"
+date: '`r format(Sys.time(), "%y/%m/%d %H:%M")`'
+output:
+  html_document:
+    #code_folding: hide
+    highlight: zenburn
+    number_section: yes
+    theme: spacelab
+    toc: yes
+    toc_float:
+      collapsed: no
+      smooth_scroll: no
+#  pdf_document:
+#    highlight: tango
+#    latex_engine: lualatex
+#    number_section: yes
+header-includes: \setmainfont{Arial}
+params:
+  output_ecdf: TRUE
+---
+
+
+```{=html}
+<style type="text/css">
+
+body{ /* Normal  */
+  font-size: 16px;
+  #font-family: Verdana, Helvetica, Arial, sans-serif;
+  #color: #456788;
+  color: "#090909";
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: bold;
+  color: "#030303";
+}
+h2 {
+  font-size: 24px;
+  font-weight: bold;
+  font-color: "#030303";
+}
+
+code.r {
+  font-size: 16px;
+  #background-color: #eeeeee;
+} 
+
+hr {
+  border-width: 1px 0px 0px 0px;
+  border-color: #666666;
+}
+
+</style>
+
+``` 
+
+\fontsize{12}{16}
+
+----
+
+**Links**
+
+* [1. 基本操作](01_pandas_basics.html)
+* [2. イテレーション・反復処理](02_pandas_iteration.html)
+* [3. pandas と NumPy：相互変換](03_pandas_numpy.html)
+* [4. pandas と Python 標準データ構造：相互変換チートシート](04_pandas_python_types.html)
+
+
+----
+
+DataFrame の列・行を順番に処理する方法と、関数を適用する方法を整理する。
+
+# DataFrame の列を反復する
+
+DataFrame をそのまま `for` に渡すと、行ではなく列名が返る。
+
+``` python
+for column in df:
+    print(column)
+```
+
+列名と列データの両方が必要なら：
+
+``` python
+for column in df.columns:
+    values = df[column]
+    print(column, values)
+```
+
+`items()` を使う方法：
+
+``` python
+for name, series in df.items():
+    print(name, series)
+```
+
+`items()` は `(列名, Series)` の組を順番に返す。
+
+# 行を反復する
+
+## iterrows()
+
+``` python
+for index, row in df.iterrows():
+    temperature = row["temperature"]
+    pressure = row["pressure"]
+    print(index, temperature, pressure)
+```
+
+返り値は `(index, row)` の組。`row` は Series。
+
+-   列名でアクセスでき、読みやすい。
+-   行ごとに Series を作るため、一般に遅め。
+-   行内で異なるデータ型が混在すると、型の扱いに注意が必要。
+-   反復中に返された行を変更して元の DataFrame
+    を更新しようとするのは避ける。
+
+## itertuples()
+
+``` python
+for row in df.itertuples():
+    temperature = row.temperature
+    pressure = row.pressure
+    print(row.Index, temperature, pressure)
+```
+
+返り値は名前付きタプル。一般に `iterrows()` より高速。
+
+インデックスが不要なら：
+
+``` python
+for row in df.itertuples(index=False):
+    print(row.temperature, row.pressure)
+```
+
+列名に空白・特殊文字などがある場合、属性名が変更されることがある。その場合は通常のタプルにする：
+
+``` python
+for row in df.itertuples(index=False, name=None):
+    temperature = row[0]
+    pressure = row[1]
+```
+
+行単位の反復処理では、基本的に `itertuples()` を優先するとよい。
+
+# apply(): 行・列単位で関数を適用
+
+デフォルトは列方向：
+
+``` python
+result = df.apply(np.mean)
+```
+
+行方向：
+
+``` python
+result = df.apply(
+    lambda row: row["temperature"] / row["pressure"],
+    axis=1
+)
+```
+
+  `axis`     処理対象
+  ---------- ----------
+  `axis=0`   各列
+  `axis=1`   各行
+
+関数を別に定義してもよい：
+
+``` python
+def calculate(row):
+    return row["temperature"] / row["pressure"]
+
+result = df.apply(calculate, axis=1)
+```
+
+複数の値を返す例：
+
+``` python
+def calculate(row):
+    return pd.Series({
+        "A": row["temperature"] + row["pressure"],
+        "B": row["temperature"] * row["pressure"]
+    })
+
+result = df.apply(calculate, axis=1)
+```
+
+この場合、結果は複数列の DataFrame になる。
+
+`apply()` は万能な高速化機能ではない。特に `axis=1`
+は行ごとの処理になるため、大量データでは遅くなることがある。
+
+# map(): Series の各要素に適用
+
+``` python
+df["temperature_K"] = df["temperature"].map(
+    lambda x: x + 273.15
+)
+```
+
+辞書による置換も可能：
+
+``` python
+df["category"] = df["category"].map({
+    "A": 1,
+    "B": 2,
+    "C": 3
+})
+```
+
+辞書に存在しない値は通常 `NaN` になる。
+
+# DataFrame.map(): 全要素に適用
+
+``` python
+df = df.map(lambda x: x * 2)
+```
+
+DataFrame の全要素に同じ処理を適用する。以前の `applymap()` は pandas
+2.1.0 で非推奨となり、`DataFrame.map()` に置き換えられた。
+
+単純な数値計算なら、通常は次の方が簡潔：
+
+``` python
+df = df * 2
+```
+
+# ベクトル演算
+
+明示的なループを書かず、列全体を一括処理できる。多くの場合、最も簡潔で高速。
+
+行ごとの処理：
+
+``` python
+for index, row in df.iterrows():
+    df.loc[index, "density"] = row["mass"] / row["volume"]
+```
+
+ベクトル演算に置き換えた例：
+
+``` python
+df["density"] = df["mass"] / df["volume"]
+```
+
+条件判定：
+
+``` python
+df["flag"] = df["temperature"] > 100
+```
+
+条件による値の振り分け：
+
+``` python
+df["category"] = np.where(
+    df["temperature"] > 100,
+    "High",
+    "Low"
+)
+```
+
+# 使い分け早見表
+
+  機能                 対象                 用途
+  -------------------- -------------------- ------------------------
+  `for column in df`   DataFrame            列名の反復
+  `df.items()`         DataFrame            列単位の反復
+  `df.iterrows()`      DataFrame            行単位の反復（Series）
+  `df.itertuples()`    DataFrame            行単位の反復（タプル）
+  `df.apply()`         DataFrame / Series   行・列単位の関数適用
+  `s.map()`            Series               要素単位の関数適用
+  `df.map()`           DataFrame            全要素への関数適用
+  `np.where()`         配列・Series         条件による値の振り分け
+
+## おすすめの優先順位
+
+1.  **ベクトル演算**：列同士の四則演算や条件判定。
+2.  **`map()`**：単一列の各要素に独立した処理。
+3.  **`apply()`**：行・列単位で関数を適用。
+4.  **`itertuples()`**：行ごとに複雑な処理を実行。
+5.  **`iterrows()`**：Series として行データを扱いたい場合。
+
+数値計算では、ベクトル演算を優先し、複雑な行単位処理が必要な場合に
+`itertuples()` を使うのが実用的。
+
+

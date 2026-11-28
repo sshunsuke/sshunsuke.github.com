@@ -1,0 +1,336 @@
+---
+title: "4. pandas と Python 標準データ構造：相互変換チートシート"
+author: "SS"
+date: '`r format(Sys.time(), "%y/%m/%d %H:%M")`'
+output:
+  html_document:
+    #code_folding: hide
+    highlight: zenburn
+    number_section: yes
+    theme: spacelab
+    toc: yes
+    toc_float:
+      collapsed: no
+      smooth_scroll: no
+#  pdf_document:
+#    highlight: tango
+#    latex_engine: lualatex
+#    number_section: yes
+header-includes: \setmainfont{Arial}
+params:
+  output_ecdf: TRUE
+---
+
+
+```{=html}
+<style type="text/css">
+
+body{ /* Normal  */
+  font-size: 16px;
+  #font-family: Verdana, Helvetica, Arial, sans-serif;
+  #color: #456788;
+  color: "#090909";
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: bold;
+  color: "#030303";
+}
+h2 {
+  font-size: 24px;
+  font-weight: bold;
+  font-color: "#030303";
+}
+
+code.r {
+  font-size: 16px;
+  #background-color: #eeeeee;
+} 
+
+hr {
+  border-width: 1px 0px 0px 0px;
+  border-color: #666666;
+}
+
+</style>
+
+``` 
+
+\fontsize{12}{16}
+
+----
+
+**Links**
+
+* [1. 基本操作](01_pandas_basics.html)
+* [2. イテレーション・反復処理](02_pandas_iteration.html)
+* [3. pandas と NumPy：相互変換](03_pandas_numpy.html)
+* [4. pandas と Python 標準データ構造：相互変換チートシート](04_pandas_python_types.html)
+
+----
+
+Python 標準の `list`、`tuple`、`dict` と pandas の Series / DataFrame
+の関係を整理する。
+
+# 基本的な対応関係
+
+  Python 標準型   pandas での対応      主な用途
+  --------------- -------------------- ----------------------
+  `list`          Series / DataFrame   一連のデータ
+  `tuple`         Series / DataFrame   固定的なデータ
+  `dict`          DataFrame / Series   名前付きデータ
+  `list[dict]`    DataFrame            レコード形式の表
+  `dict[list]`    DataFrame            列ごとに整理された表
+  `list[list]`    DataFrame            2次元の表
+
+# list → pandas
+
+## list → Series
+
+``` python
+values = [100, 110, 120]
+s = pd.Series(values)
+```
+
+インデックス・名前も指定できる：
+
+``` python
+s = pd.Series(
+    values,
+    index=["A", "B", "C"],
+    name="temperature"
+)
+```
+
+## list → DataFrame
+
+1列：
+
+``` python
+df = pd.DataFrame({"temperature": values})
+```
+
+複数列：
+
+``` python
+df = pd.DataFrame({
+    "temperature": [100, 110, 120],
+    "pressure": [10, 20, 30]
+})
+```
+
+## list \[list] → DataFrame
+
+``` python
+values = [
+    [100, 10],
+    [110, 20],
+    [120, 30]
+]
+
+df = pd.DataFrame(
+    values,
+    columns=["temperature", "pressure"]
+)
+```
+
+# dict → pandas
+
+## dict → Series
+
+``` python
+values = {
+    "A": 100,
+    "B": 110,
+    "C": 120
+}
+
+s = pd.Series(values)
+```
+
+辞書のキーが Series のインデックスになる。
+
+## dict \[list] → DataFrame
+
+``` python
+data = {
+    "temperature": [100, 110, 120],
+    "pressure": [10, 20, 30]
+}
+
+df = pd.DataFrame(data)
+```
+
+辞書のキーが列名、値のリストが列データになる。
+
+## dict の値がスカラーの場合
+
+``` python
+data = {
+    "temperature": 100,
+    "pressure": 10
+}
+
+df = pd.DataFrame([data])
+```
+
+`pd.DataFrame(data)`
+では行数を決められないため、1行にする場合は辞書をリストで囲む。
+
+# list\[dict] → DataFrame
+
+各辞書が1行に対応する。
+
+``` python
+data = [
+    {"temperature": 100, "pressure": 10},
+    {"temperature": 110, "pressure": 20},
+    {"temperature": 120, "pressure": 30}
+]
+
+df = pd.DataFrame(data)
+```
+
+API から取得した JSON
+データや、レコード形式のデータを扱う場合にもよく使う。
+
+辞書ごとにキーが異なる場合、不足している列は欠損値になる：
+
+``` python
+data = [
+    {"A": 1, "B": 10},
+    {"A": 2, "C": 20}
+]
+
+df = pd.DataFrame(data)
+```
+
+# pandas → Python 標準型
+
+## Series → list
+
+``` python
+values = df["temperature"].tolist()
+# または
+values = list(df["temperature"])
+```
+
+## DataFrame → list\[list]
+
+``` python
+values = df.to_numpy().tolist()
+```
+
+## DataFrame → dict
+
+`to_dict()` の `orient` によって形式を選べる。
+
+  `orient`      出力形式                   概要
+  ------------- -------------------------- ------------------------
+  `"dict"`      `{列: {index: 値}}`        デフォルト
+  `"list"`      `{列: [値, ...]}`          列ごとのリスト
+  `"series"`    `{列: Series}`             列ごとの Series
+  `"split"`     `{index, columns, data}`   表の構造を分離
+  `"records"`   `[{列: 値}, ...]`          行ごとの辞書
+  `"index"`     `{index: {列: 値}}`        インデックスごとの辞書
+
+列ごとのリスト：
+
+``` python
+data = df.to_dict(orient="list")
+```
+
+行ごとの辞書：
+
+``` python
+data = df.to_dict(orient="records")
+```
+
+インデックスをキーにする：
+
+``` python
+data = df.to_dict(orient="index")
+```
+
+# pandas → tuple
+
+## Series → tuple
+
+``` python
+values = tuple(df["temperature"])
+```
+
+## DataFrame → 行タプル
+
+``` python
+for row in df.itertuples(index=False, name=None):
+    print(row)
+```
+
+一括してリストにする：
+
+``` python
+values = list(df.itertuples(index=False, name=None))
+```
+
+# 変換方法の早見表
+
+  変換                       コード
+  -------------------------- --------------------------
+  list → Series              `pd.Series(values)`
+  list → DataFrame           `pd.DataFrame(values)`
+  dict → Series              `pd.Series(data)`
+  dict → DataFrame           `pd.DataFrame(data)`
+  list\[dict\] → DataFrame   `pd.DataFrame(data)`
+  DataFrame → list\[list\]   `df.to_numpy().tolist()`
+  DataFrame → list\[dict\]   `df.to_dict("records")`
+  DataFrame → dict\[list\]   `df.to_dict("list")`
+  DataFrame → dict           `df.to_dict()`
+  Series → list              `s.tolist()`
+  Series → tuple             `tuple(s)`
+  DataFrame → 行タプル       `df.itertuples()`
+
+# 実用上の使い分け
+
+  データ構造    得意なこと
+  ------------- --------------------------------------
+  `list`        順番に並んだデータの保持・追加
+  `tuple`       固定的な複数データの保持
+  `dict`        名前やキーによるデータ管理
+  `ndarray`     数値計算・行列演算
+  `Series`      インデックス付きの1次元データ
+  `DataFrame`   列名・インデックス付きの表形式データ
+
+例えば、フィッティング処理なら：
+
+``` python
+# CSV読み込み
+df = pd.read_csv("data.csv")
+
+# NumPyに変換
+temperature = df["temperature"].to_numpy()
+pressure = df["pressure"].to_numpy()
+
+# 計算結果を辞書で保持
+result = {
+    "epsilon": 136.9,
+    "sigma": 3.074,
+    "cost": 0.1898
+}
+
+# DataFrameに変換して保存
+result_df = pd.DataFrame([result])
+result_df.to_csv("result.csv", index=False)
+```
+
+基本的な役割分担は次のとおり。
+
+-   **DataFrame**：CSV・Excelなどの表形式データを管理する。
+-   **ndarray**：数値計算に使用する。
+-   **list /
+    tuple**：関数とのデータ受け渡しや一時的なデータ保持に使用する。
+-   **dict**：パラメータや計算結果など、名前付きのデータを管理する。
+
+特に覚えておきたい変換は
+`pd.DataFrame()`、`pd.Series()`、`to_numpy()`、`tolist()`、`to_dict()`。

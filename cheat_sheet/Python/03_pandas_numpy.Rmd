@@ -1,0 +1,303 @@
+---
+title: "3. pandas と NumPy：相互変換"
+author: "SS"
+date: '`r format(Sys.time(), "%y/%m/%d %H:%M")`'
+output:
+  html_document:
+    #code_folding: hide
+    highlight: zenburn
+    number_section: yes
+    theme: spacelab
+    toc: yes
+    toc_float:
+      collapsed: no
+      smooth_scroll: no
+#  pdf_document:
+#    highlight: tango
+#    latex_engine: lualatex
+#    number_section: yes
+header-includes: \setmainfont{Arial}
+params:
+  output_ecdf: TRUE
+---
+
+
+```{=html}
+<style type="text/css">
+
+body{ /* Normal  */
+  font-size: 16px;
+  #font-family: Verdana, Helvetica, Arial, sans-serif;
+  #color: #456788;
+  color: "#090909";
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: bold;
+  color: "#030303";
+}
+h2 {
+  font-size: 24px;
+  font-weight: bold;
+  font-color: "#030303";
+}
+
+code.r {
+  font-size: 16px;
+  #background-color: #eeeeee;
+} 
+
+hr {
+  border-width: 1px 0px 0px 0px;
+  border-color: #666666;
+}
+
+</style>
+
+``` 
+
+\fontsize{12}{16}
+
+----
+
+**Links**
+
+* [1. 基本操作](01_pandas_basics.html)
+* [2. イテレーション・反復処理](02_pandas_iteration.html)
+* [3. pandas と NumPy：相互変換](03_pandas_numpy.html)
+* [4. pandas と Python 標準データ構造：相互変換チートシート](04_pandas_python_types.html)
+
+----
+
+pandas でデータを整理・抽出し、NumPy / SciPy
+で数値計算する使い方を想定する。
+
+# 基本的な違い
+
+                   pandas                     NumPy
+  ---------------- -------------------------- --------------------------
+  主なデータ構造   DataFrame / Series         ndarray
+  次元             2次元 / 1次元              任意の次元
+  列名             あり                       なし
+  インデックス     あり                       なし
+  データ型         列ごとに異なる型を持てる   通常、配列全体で共通の型
+  主な用途         表形式データの管理・加工   数値計算・配列演算
+
+``` python
+import pandas as pd
+import numpy as np
+
+df = pd.DataFrame({
+    "temperature": [100.0, 110.0, 120.0],
+    "pressure": [10.0, 20.0, 30.0]
+})
+```
+
+# pandas → NumPy
+
+## DataFrame → ndarray
+
+``` python
+arr = df.to_numpy()
+```
+
+`df.values` でも取得できるが、現在は `to_numpy()` が明示的で推奨される。
+
+``` python
+arr.shape  # (3, 2)
+arr.dtype  # 例: float64
+```
+
+## 特定列 → ndarray
+
+``` python
+temperature = df["temperature"].to_numpy()
+pressure = df["pressure"].to_numpy()
+```
+
+複数列：
+
+``` python
+arr = df[["temperature", "pressure"]].to_numpy()
+```
+
+## データ型を指定
+
+``` python
+arr = df.to_numpy(dtype=np.float64)
+```
+
+整数への変換では小数部分が失われることがあるので注意。
+
+## コピーを明示
+
+``` python
+arr = df.to_numpy(copy=True)
+```
+
+状況によってはコピーせずメモリを共有する場合がある。独立した配列が必要なら
+`copy=True` を指定する。
+
+# NumPy → pandas
+
+## ndarray → DataFrame
+
+``` python
+arr = np.array([
+    [100.0, 10.0],
+    [110.0, 20.0],
+    [120.0, 30.0]
+])
+
+df = pd.DataFrame(
+    arr,
+    columns=["temperature", "pressure"]
+)
+```
+
+インデックスも指定できる：
+
+``` python
+df = pd.DataFrame(
+    arr,
+    columns=["temperature", "pressure"],
+    index=["A", "B", "C"]
+)
+```
+
+## 1次元 ndarray → Series
+
+``` python
+arr = np.array([100.0, 110.0, 120.0])
+s = pd.Series(arr, name="temperature")
+```
+
+## 1次元 ndarray → 1列の DataFrame
+
+``` python
+df = pd.DataFrame(arr, columns=["temperature"])
+```
+
+# DataFrame と ndarray の演算
+
+``` python
+arr = np.array([1.0, 2.0])
+result = df + arr
+```
+
+この場合、配列は列方向に対応付けられる（temperature に 1、pressure に 2
+を加える）。
+
+スカラー演算：
+
+``` python
+result = df * 2
+result = df / 100
+```
+
+NumPy 関数は DataFrame / Series に直接適用できるものが多い：
+
+``` python
+result = np.sqrt(df)
+result = np.log(df)
+result = np.exp(df)
+```
+
+DataFrame を保つ関数もあれば、関数や入力によって ndarray
+が返る場合もある。戻り値の型は必要に応じて確認する。
+
+明示的に ndarray にして計算：
+
+``` python
+result = np.sqrt(df.to_numpy())
+```
+
+行列演算：
+
+``` python
+arr = df.to_numpy()
+result = arr.T @ arr
+# または
+result = np.dot(arr.T, arr)
+```
+
+# SciPy との連携
+
+SciPy の数値計算関数は、NumPy 配列を入力として使うことが多い。
+
+``` python
+from scipy.optimize import least_squares
+
+temperature = df["temperature"].to_numpy()
+pressure = df["pressure"].to_numpy()
+
+result = least_squares(
+    residual,
+    x0=[170.5, 2.6],
+    args=(temperature, pressure)
+)
+```
+
+典型的な流れ：
+
+1.  pandas でデータを読み込む。
+2.  必要な列を抽出する。
+3.  NumPy に変換する。
+4.  SciPy で計算する。
+5.  結果を pandas に整理して保存する。
+
+# 変換方法の早見表
+
+  変換                           コード
+  ------------------------------ ------------------------------------
+  DataFrame → ndarray            `df.to_numpy()`
+  Series → ndarray               `s.to_numpy()`
+  ndarray → DataFrame            `pd.DataFrame(arr)`
+  ndarray → Series               `pd.Series(arr)`
+  ndarray → 1列の DataFrame      `pd.DataFrame(arr, columns=["A"])`
+  DataFrame → 特定列の ndarray   `df["A"].to_numpy()`
+  DataFrame → 複数列の ndarray   `df[["A", "B"]].to_numpy()`
+  コピー付き ndarray             `df.to_numpy(copy=True)`
+
+# 注意点
+
+## 列ごとに型が異なる DataFrame
+
+``` python
+df = pd.DataFrame({
+    "A": [1, 2, 3],
+    "B": [1.5, 2.5, 3.5],
+    "C": ["x", "y", "z"]
+})
+```
+
+これを ndarray に変換すると、共通の型に変換する必要があり、通常 `object`
+型になる。このため数値計算では、必要な数値列だけを抽出してから変換するのがおすすめ。
+
+## インデックス・列名は引き継がれない
+
+``` python
+index = df.index.to_numpy()
+arr = df.to_numpy()
+```
+
+NumPy 配列には列名がないので、`arr[:, 0]` のように位置でアクセスする。
+
+# 実用上の役割分担
+
+  処理                   使用するもの
+  ---------------------- ----------------
+  CSV・Excelの読み込み   pandas
+  列名による選択         pandas
+  条件による抽出         pandas
+  データの結合・整理     pandas
+  四則演算・配列演算     pandas / NumPy
+  行列演算               NumPy
+  最小二乗法・最適化     SciPy
+  結果の表形式への整理   pandas
+  CSV・Excelへの保存     pandas
+
+基本的には、**データ管理は pandas、数値計算は NumPy / SciPy**
+と考えると分かりやすい。
+
